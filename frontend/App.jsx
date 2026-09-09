@@ -17,19 +17,19 @@ export default function App() {
 
   const fetchDashboard = async () => {
     try {
-      const resItems = await fetch('http://localhost:5000/api/items');
+      const resItems = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items');
       if (resItems.ok) {
         const dataItems = await resItems.json();
         setItems(Array.isArray(dataItems) ? dataItems : []);
       }
 
-      const resStats = await fetch('http://localhost:5000/api/dashboard');
+      const resStats = await fetch('https://depo-yonetim-sistemi.onrender.com/api/dashboard');
       if (resStats.ok) {
         const dataStats = await resStats.json();
         setStats(dataStats);
       }
 
-      const resLogs = await fetch('http://localhost:5000/api/transactions');
+      const resLogs = await fetch('https://depo-yonetim-sistemi.onrender.com/api/transactions');
       if (resLogs.ok) {
         const dataLogs = await resLogs.json();
         setTransactions(Array.isArray(dataLogs) ? dataLogs : []);
@@ -46,7 +46,7 @@ export default function App() {
   const handleAddItem = async (e) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:5000/api/items', {
+      const res = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, location, current_quantity: Number(quantity), min_quantity: 5 })
@@ -63,7 +63,7 @@ export default function App() {
 
   const showQR = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/items/${id}/qrcode`);
+      const res = await fetch(`https://depo-yonetim-sistemi.onrender.com/api/items/${id}/qrcode`);
       if (res.ok) {
         const data = await res.json();
         setSelectedQR(data.qrImage);

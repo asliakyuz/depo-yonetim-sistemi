@@ -36,13 +36,13 @@ export default function App() {
 
   const fetchDashboard = async () => {
     try {
-      const resItems = await fetch('http://localhost:5000/api/items');
+      const resItems = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items');
       if (resItems.ok) setItems(await resItems.json());
 
-      const resStats = await fetch('http://localhost:5000/api/dashboard');
+      const resStats = await fetch('https://depo-yonetim-sistemi.onrender.com/api/dashboard');
       if (resStats.ok) setStats(await resStats.json());
 
-      const resLogs = await fetch('http://localhost:5000/api/transactions');
+      const resLogs = await fetch('https://depo-yonetim-sistemi.onrender.com/api/transactions');
       if (resLogs.ok) setTransactions(await resLogs.json());
     } catch (e) {
       console.warn("Backend bağlantı kontrolü:", e);
@@ -58,7 +58,7 @@ export default function App() {
     const finalLocation = `${selectedDepot} / ${selectedShelf}`;
 
     try {
-      const res = await fetch('http://localhost:5000/api/items', {
+      const res = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -84,7 +84,7 @@ export default function App() {
 
   const showQR = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/items/${id}/qrcode`);
+      const res = await fetch(`https://depo-yonetim-sistemi.onrender.com/api/items/${id}/qrcode`);
       if (res.ok) {
         const data = await res.json();
         setSelectedQR(data.qrImage);
@@ -109,7 +109,7 @@ export default function App() {
     if (!editingItem) return;
 
     try {
-      const res = await fetch(`http://localhost:5000/api/items/${editingItem.id}/update-all`, {
+      const res = await fetch(`https://depo-yonetim-sistemi.onrender.com/api/items/${editingItem.id}/update-all`, {
         method: 'PUT',
         headers: { 
           'Content-Type': 'application/json' 
