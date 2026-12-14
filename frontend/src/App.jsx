@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+const API_URL = 'http://localhost:5000';
 const MAX_SHELF_CAPACITY = 10000;
 const DEPOT_LIST = ['Depo A', 'Depo B', 'Depo C', 'Depo D', 'Depo E', 'IT Odası'];
 const SHELF_LIST = ['Raf 1', 'Raf 2', 'Raf 3', 'Raf 4'];
@@ -36,16 +37,22 @@ export default function App() {
 
   const fetchDashboard = async () => {
     try {
-      const resItems = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items');
-      if (resItems.ok) setItems(await resItems.json());
+      const resItems = await fetch(`${API_URL}/api/items`);
+      if (resItems.ok) {
+        const dataItems = await resItems.json();
+        setItems(Array.isArray(dataItems) ? dataItems : []);
+      }
 
-      const resStats = await fetch('https://depo-yonetim-sistemi.onrender.com/api/dashboard');
+      const resStats = await fetch(`${API_URL}/api/dashboard`);
       if (resStats.ok) setStats(await resStats.json());
 
-      const resLogs = await fetch('https://depo-yonetim-sistemi.onrender.com/api/transactions');
-      if (resLogs.ok) setTransactions(await resLogs.json());
+      const resLogs = await fetch(`${API_URL}/api/transactions`);
+      if (resLogs.ok) {
+        const dataLogs = await resLogs.json();
+        setTransactions(Array.isArray(dataLogs) ? dataLogs : []);
+      }
     } catch (e) {
-      console.warn("Backend bağlantı kontrolü:", e);
+      console.warn('Backend bağlantı kontrolü:', e);
     }
   };
 
@@ -58,7 +65,7 @@ export default function App() {
     const finalLocation = `${selectedDepot} / ${selectedShelf}`;
 
     try {
-      const res = await fetch('https://depo-yonetim-sistemi.onrender.com/api/items', {
+      const res = await fetch(`${API_URL}/api/items`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -75,26 +82,25 @@ export default function App() {
         setIsCriticalCheck(false);
         fetchDashboard();
       } else {
-        alert("Ürün eklenemedi.");
+        alert('Ürün eklenemedi.');
       }
     } catch (err) {
-      alert("Backend bağlantı hatası.");
+      alert('Backend bağlantı hatası. Sunucunun çalıştığından emin olun.');
     }
   };
 
   const showQR = async (id) => {
     try {
-      const res = await fetch(`https://depo-yonetim-sistemi.onrender.com/api/items/${id}/qrcode`);
+      const res = await fetch(`${API_URL}/api/items/${id}/qrcode`);
       if (res.ok) {
         const data = await res.json();
         setSelectedQR(data.qrImage);
       }
     } catch (err) {
-      alert("QR kod alınamadı.");
+      alert('QR kod alınamadı.');
     }
   };
 
-  // Düzenleme Modalını Aç
   const openEditModal = (item) => {
     setEditingItem(item);
     const locParts = item.location.split('/');
@@ -103,17 +109,14 @@ export default function App() {
     setEditQty(String(item.current_quantity));
   };
 
-  // Düzenlemeyi Backend'e Kaydet
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingItem) return;
 
     try {
-      const res = await fetch(`https://depo-yonetim-sistemi.onrender.com/api/items/${editingItem.id}/update-all`, {
+      const res = await fetch(`${API_URL}/api/items/${editingItem.id}/update-all`, {
         method: 'PUT',
-        headers: { 
-          'Content-Type': 'application/json' 
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           location: `${editDepot} / ${editShelf}`,
           current_quantity: parseInt(editQty, 10) || 0,
@@ -129,29 +132,42 @@ export default function App() {
         alert(`Güncelleme kaydedilemedi: ${errData.error || 'Hata oluştu'}`);
       }
     } catch (err) {
-      alert("Sunucuya ulaşılamadı. Backend terminalini kontrol edin.");
+      alert('Sunucuya ulaşılamadı. Backend terminalini kontrol edin.');
+    }
+  };
+
+  const handleDeleteItem = async (id, itemTitle) => {
+    if (!window.confirm(`"${itemTitle}" ürününü silmek istediğinize emin misiniz?`)) return;
+    try {
+      const res = await fetch(`${API_URL}/api/items/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        fetchDashboard();
+      } else {
+        alert('Ürün silinemedi.');
+      }
+    } catch (err) {
+      alert('Sunucu bağlantı hatası.');
     }
   };
 
   const exportToCSV = () => {
-    if (items.length === 0) return alert("İndirilecek kayıt yok!");
-    let csvContent = "data:text/csv;charset=utf-8,\uFEFF";
-    csvContent += "ID,Urun Adi,QR Kod,Konum,Mevcut Stok,Kritik Esik\n";
+    if (items.length === 0) return alert('İndirilecek kayıt yok!');
+    let csvContent = 'data:text/csv;charset=utf-8,\uFEFF';
+    csvContent += 'ID,Urun Adi,QR Kod,Konum,Mevcut Stok,Kritik Esik\n';
     items.forEach(item => {
       csvContent += `${item.id},"${item.title}","${item.qr_code}","${item.location}",${item.current_quantity},${item.min_quantity}\n`;
     });
     const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `Envanter_Raporu_${new Date().toISOString().slice(0, 10)}.csv`);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `Envanter_Raporu_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
- // Toplu QR Etiketi Yazdırma (Gerçek Karekod Görselli)
   const printQRLabels = () => {
-    if (items.length === 0) return alert("Basılacak ürün bulunamadı!");
+    if (items.length === 0) return alert('Basılacak ürün bulunamadı!');
 
     const printWindow = window.open('', '_blank');
     let html = `
@@ -160,71 +176,23 @@ export default function App() {
         <head>
           <title>Toplu QR Barkod Etiket Tabakası</title>
           <style>
-            body { 
-              font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
-              padding: 20px; 
-              background: #fff;
-            }
-            .grid { 
-              display: grid; 
-              grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); 
-              gap: 16px; 
-            }
-            .label-card { 
-              border: 1.5px dashed #4f46e5; 
-              border-radius: 8px; 
-              padding: 12px; 
-              text-align: center; 
-              background: #faf5ff;
-              page-break-inside: avoid;
-            }
-            .title { 
-              font-size: 13px; 
-              font-weight: bold; 
-              color: #1e1b4b; 
-              margin-bottom: 6px; 
-              white-space: nowrap; 
-              overflow: hidden; 
-              text-overflow: ellipsis; 
-            }
-            .qr-img { 
-              width: 110px; 
-              height: 110px; 
-              background: #fff; 
-              border: 1px solid #e2e8f0; 
-              padding: 4px; 
-              border-radius: 6px; 
-              margin: 4px auto; 
-            }
-            .code { 
-              font-family: monospace; 
-              font-size: 11px; 
-              font-weight: bold; 
-              color: #4f46e5; 
-              margin-top: 4px; 
-            }
-            .info { 
-              font-size: 10px; 
-              color: #64748b; 
-              margin-top: 2px; 
-            }
-            @media print {
-              body { padding: 0; }
-              .label-card { border-color: #333; background: #fff; }
-            }
+            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background: #fff; }
+            .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+            .label-card { border: 1.5px dashed #4f46e5; border-radius: 8px; padding: 12px; text-align: center; background: #faf5ff; page-break-inside: avoid; }
+            .title { font-size: 13px; font-weight: bold; color: #1e1b4b; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .qr-img { width: 110px; height: 110px; background: #fff; border: 1px solid #e2e8f0; padding: 4px; border-radius: 6px; margin: 4px auto; }
+            .code { font-family: monospace; font-size: 11px; font-weight: bold; color: #4f46e5; margin-top: 4px; }
+            .info { font-size: 10px; color: #64748b; margin-top: 2px; }
+            @media print { body { padding: 0; } .label-card { border-color: #333; background: #fff; } }
           </style>
         </head>
         <body>
-          <h2 style="text-align: center; color: #1e1b4b; margin-bottom: 20px;">
-            Depo & Envanter Barkod Etiket Sayfası
-          </h2>
+          <h2 style="text-align: center; color: #1e1b4b; margin-bottom: 20px;">Depo & Envanter Barkod Etiket Sayfası</h2>
           <div class="grid">
     `;
 
     items.forEach(item => {
-      // Doğrudan ürünün qr_code değerinden anlık karekod görseli üretilir
       const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(item.qr_code)}`;
-      
       html += `
         <div class="label-card">
           <div class="title">${item.title}</div>
@@ -239,12 +207,7 @@ export default function App() {
     html += `
           </div>
           <script>
-            // Görsellerin yüklenmesini bekleyip öyle yazdır
-            window.onload = function() { 
-              setTimeout(function() {
-                window.print(); 
-              }, 600);
-            };
+            window.onload = function() { setTimeout(function() { window.print(); }, 600); };
           </script>
         </body>
       </html>
@@ -275,17 +238,17 @@ export default function App() {
           risks.push(`[${c.title}] kritik seviyede (${c.current_quantity} adet). Emniyet stoğu (${c.min_quantity}) altına düşüldü.`);
         });
       } else {
-        risks.push("Depo genelinde kritik tükenme riski taşıyan ürün bulunmamaktadır.");
+        risks.push('Depo genelinde kritik tükenme riski taşıyan ürün bulunmamaktadır.');
       }
 
-      const topDepot = Object.keys(locationMap).reduce((a, b) => locationMap[a] > locationMap[b] ? a : b, 'Depo A');
+      const topDepot = Object.keys(locationMap).reduce((a, b) => (locationMap[a] > locationMap[b] ? a : b), 'Depo A');
       logistics.push(`En yüksek stok yoğunluğu [${topDepot}] alanında (${locationMap[topDepot] || 0} farklı kalem kayıtlı).`);
-      logistics.push(`Maksimum 10.000 kapasiteli raflarda genel doluluk dengeli dağılmıştır.`);
+      logistics.push('Maksimum 10.000 kapasiteli raflarda genel doluluk dengeli dağılmıştır.');
 
       if (criticals.length > 0) {
         recommendations.push(`Kritik ${criticals.length} kalem için acil satınalma siparişi açılmalıdır.`);
       }
-      recommendations.push(`Mobil terminal çıkış frekansı yüksek ürünlerin A-Raf gruplarında tutulması tavsiye edilir.`);
+      recommendations.push("Mobil terminal çıkış frekansı yüksek ürünlerin A-Raf gruplarında tutulması tavsiye edilir.");
 
       const score = items.length === 0 ? 100 : Math.max(35, Math.round(100 - (criticals.length / items.length) * 60));
 
@@ -303,9 +266,10 @@ export default function App() {
 
   const filteredItems = items
     .filter(item => {
-      const matchesSearch = item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            item.qr_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            item.location.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch =
+        item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.qr_code.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.location.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCritical = filterCritical ? item.current_quantity <= item.min_quantity : true;
       const matchesLocation = locationFilter === 'ALL' ? true : item.location.includes(locationFilter);
       return matchesSearch && matchesCritical && matchesLocation;
@@ -321,7 +285,7 @@ export default function App() {
     const depotItems = items.filter(i => i.location.includes(depotName));
     const totalQty = depotItems.reduce((acc, curr) => acc + curr.current_quantity, 0);
     const criticalCount = depotItems.filter(i => i.current_quantity <= i.min_quantity).length;
-    
+
     const occupiedShelves = [1, 2, 3, 4].filter(shelf =>
       depotItems.some(i => i.location.toLowerCase().includes(`raf ${shelf}`))
     ).length;
@@ -345,7 +309,7 @@ export default function App() {
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%)', padding: '28px 16px', fontFamily: 'Segoe UI, sans-serif', color: '#1e293b' }}>
       <div style={{ maxWidth: '1120px', margin: 'auto' }}>
-        
+
         {/* KRİTİK UYARI BANDI */}
         {criticalItemsList.length > 0 && (
           <div style={{ background: '#fef2f2', border: '1px solid #f87171', padding: '12px 18px', borderRadius: '10px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 2px 4px rgba(220, 38, 38, 0.08)' }}>
@@ -423,7 +387,7 @@ export default function App() {
               <form onSubmit={handleAddItem}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '12px' }}>
                   <input placeholder="Ürün Adı" value={title} onChange={e => setTitle(e.target.value)} required style={{ padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
-                  
+
                   <select value={selectedDepot} onChange={e => setSelectedDepot(e.target.value)} style={{ padding: '10px 12px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#fff' }}>
                     {DEPOT_LIST.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
@@ -504,6 +468,9 @@ export default function App() {
                             <button onClick={() => openEditModal(item)} style={{ padding: '6px 12px', cursor: 'pointer', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: '600', color: '#0f172a' }}>
                               ⚙️ Düzenle
                             </button>
+                            <button onClick={() => handleDeleteItem(item.id, item.title)} style={{ padding: '6px 10px', cursor: 'pointer', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', fontWeight: '600', color: '#dc2626' }}>
+                              🗑️
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -523,7 +490,7 @@ export default function App() {
               </div>
             )}
 
-            {/* NİZAMİ ÜRÜN DÜZENLEME MODALI */}
+            {/* ÜRÜN DÜZENLEME MODALI */}
             {editingItem && (
               <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 999 }}>
                 <div style={{ background: '#fff', padding: '24px', borderRadius: '12px', width: '90%', maxWidth: '450px', boxShadow: '0 10px 25px rgba(0,0,0,0.2)' }}>
@@ -556,14 +523,13 @@ export default function App() {
                 </div>
               </div>
             )}
-
           </div>
         )}
 
         {/* ================= SEKME 2: 2D DEPO KROKİSİ ================= */}
         {activeTab === 'map' && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ margin: 0, color: '#312e81' }}>🗺️ İnteraktif Depo 2D Yerleşim Krokisi</h3>
               <div style={{ display: 'flex', gap: '10px', fontSize: '11px', alignItems: 'center' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><span style={{ width: 10, height: 10, background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 2 }} /> Boş</span>
@@ -589,16 +555,16 @@ export default function App() {
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                       {[1, 2, 3, 4].map(shelf => {
                         const shelfName = `Raf ${shelf}`;
-                        const productOnShelf = zoneItems.find(i => i.location.toLowerCase().includes(shelfName.toLowerCase()));
-                        const qty = productOnShelf ? productOnShelf.current_quantity : 0;
+                        const shelfProducts = zoneItems.filter(i => i.location.toLowerCase().includes(shelfName.toLowerCase()));
+                        const qty = shelfProducts.reduce((sum, p) => sum + p.current_quantity, 0);
                         const occupancyRate = Math.min(100, Math.round((qty / MAX_SHELF_CAPACITY) * 100));
-                        const isCritical = productOnShelf && productOnShelf.current_quantity <= productOnShelf.min_quantity;
+                        const isCritical = shelfProducts.some(p => p.current_quantity <= p.min_quantity);
 
                         let bgColor = '#f8fafc';
                         let borderColor = '#e2e8f0';
                         let badgeColor = '#64748b';
 
-                        if (productOnShelf) {
+                        if (shelfProducts.length > 0) {
                           if (isCritical || occupancyRate >= 80) {
                             bgColor = '#fee2e2';
                             borderColor = '#f87171';
@@ -631,14 +597,14 @@ export default function App() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span style={{ fontSize: '11px', fontWeight: 'bold', color: '#334155' }}>{shelfName}</span>
                               <span style={{ fontSize: '10px', fontWeight: 'bold', color: badgeColor }}>
-                                %{occupancyRate} (Maks: 10.000)
+                                %{occupancyRate}
                               </span>
                             </div>
 
-                            {productOnShelf ? (
+                            {shelfProducts.length > 0 ? (
                               <div style={{ marginTop: '6px' }}>
                                 <div style={{ fontSize: '12px', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  {productOnShelf.title}
+                                  {shelfProducts.map(p => p.title).join(', ')}
                                 </div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2px' }}>
                                   <span style={{ fontSize: '11px', fontWeight: 'bold', color: isCritical ? '#dc2626' : '#15803d' }}>
@@ -773,7 +739,7 @@ export default function App() {
                   transactions.map(t => (
                     <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                       <td style={{ padding: '12px', color: '#64748b' }}>{new Date(t.created_at).toLocaleTimeString()}</td>
-                      <td style={{ padding: '12px', fontWeight: '600' }}>{t.title}</td>
+                      <td style={{ padding: '12px', fontWeight: '600' }}>{t.title || 'Silinmiş Ürün'}</td>
                       <td style={{ padding: '12px', fontFamily: 'monospace', color: '#0f766e' }}>{t.qr_code}</td>
                       <td style={{ padding: '12px', fontWeight: 'bold', color: t.type === 'IN' ? '#16a34a' : '#dc2626' }}>
                         {t.type === 'IN' ? '▲ GİRİŞ / DÜZENLEME' : '▼ ÇIKIŞ / DÜŞÜŞ'}

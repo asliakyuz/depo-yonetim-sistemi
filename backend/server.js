@@ -39,15 +39,19 @@ app.get('/api/items', (req, res) => {
 // 3. Yeni Ürün Ekle
 app.post('/api/items', (req, res) => {
   const { title, location, current_quantity, min_quantity, is_critical } = req.body;
+  if (!title || !title.trim() || !location || !location.trim()) {
+    return res.status(400).json({ error: 'Ürün adı ve konum zorunludur.' });
+  }
+
   const qr_code = 'ITEM-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-  const quantityNumber = parseInt(current_quantity, 10) || 0;
+  const quantityNumber = Math.max(0, parseInt(current_quantity, 10) || 0);
   const effectiveMin = is_critical ? (quantityNumber + 5) : (parseInt(min_quantity, 10) || 50);
 
   const sql = `
     INSERT INTO items (title, qr_code, location, current_quantity, min_quantity)
     VALUES (?, ?, ?, ?, ?)
   `;
-  const params = [title, qr_code, location, quantityNumber, effectiveMin];
+  const params = [title.trim(), qr_code, location.trim(), quantityNumber, effectiveMin];
 
   db.run(sql, params, function (err) {
     if (err) return res.status(500).json({ error: err.message });
@@ -60,9 +64,9 @@ app.post('/api/items', (req, res) => {
     db.run(logSql, [newItemId, quantityNumber], () => {
       res.status(201).json({
         id: newItemId,
-        title,
+        title: title.trim(),
         qr_code,
-        location,
+        location: location.trim(),
         current_quantity: quantityNumber,
         min_quantity: effectiveMin
       });
@@ -89,16 +93,20 @@ app.get('/api/items/:id/qrcode', (req, res) => {
 app.get('/api/items/scan/:code', (req, res) => {
   const { code } = req.params;
   const sql = 'SELECT * FROM items WHERE qr_code = ?';
-  db.get(sql, [code], (err, row) => {
+  db.get(sql, [code.trim().toUpperCase()], (err, row) => {
     if (err || !row) return res.status(404).json({ error: 'Bu QR koda ait ürün bulunamadı' });
     res.json(row);
   });
 });
 
-// 6. Hızlı Stok Düşüşü
+// 6. Hızlı Stok Düşüşü / Girişi
 app.post('/api/stock/transaction', (req, res) => {
   const { item_id, type, quantity, note } = req.body;
   const changeQty = parseInt(quantity, 10);
+
+  if (isNaN(changeQty) || changeQty <= 0) {
+    return res.status(400).json({ error: 'Geçerli bir miktar girin.' });
+  }
 
   db.get('SELECT current_quantity FROM items WHERE id = ?', [item_id], (err, item) => {
     if (err || !item) return res.status(404).json({ error: 'Ürün bulunamadı' });
@@ -127,7 +135,7 @@ app.post('/api/stock/transaction', (req, res) => {
   });
 });
 
-// 7. TEK NOKTADAN DÜZENLEME & DETAYLI GEÇMİŞ KAYDI (Web ve Mobil)
+// 7. Tek Noktadan Düzenleme & Detaylı Geçmiş Kaydı
 app.put('/api/items/:id/update-all', (req, res) => {
   const { id } = req.params;
   const { location, current_quantity, note } = req.body;
@@ -137,16 +145,14 @@ app.put('/api/items/:id/update-all', (req, res) => {
     if (err || !oldItem) return res.status(404).json({ error: 'Ürün bulunamadı' });
 
     const newLocation = location ? location.trim() : oldItem.location;
-    const newQty = isNaN(targetQty) ? oldItem.current_quantity : targetQty;
+    const newQty = isNaN(targetQty) || targetQty < 0 ? oldItem.current_quantity : targetQty;
     const diff = newQty - oldItem.current_quantity;
     const type = diff >= 0 ? 'IN' : 'OUT';
 
-    // Veritabanını güncelle
     const updateSql = 'UPDATE items SET location = ?, current_quantity = ? WHERE id = ?';
     db.run(updateSql, [newLocation, newQty, id], function (updateErr) {
       if (updateErr) return res.status(500).json({ error: updateErr.message });
 
-      // Detaylı ve okunaklı denetim kaydı (Log) oluşturma
       let logDetails = [];
       if (oldItem.location !== newLocation) {
         logDetails.push(`Konum Değişimi: [${oldItem.location} ➔ ${newLocation}]`);
@@ -165,7 +171,7 @@ app.put('/api/items/:id/update-all', (req, res) => {
         VALUES (?, ?, ?, ?)
       `;
       db.run(logSql, [id, type, Math.abs(diff), finalLogText], (logErr) => {
-        if (logErr) console.error("Log yazılamadı:", logErr.message);
+        if (logErr) console.error('Log yazılamadı:', logErr.message);
 
         res.json({
           message: 'Başarıyla güncellendi',
@@ -180,7 +186,19 @@ app.put('/api/items/:id/update-all', (req, res) => {
   });
 });
 
-// 8. Tek Ürünün Son 5 Hareketi
+// 8. Ürün Silme
+app.delete('/api/items/:id', (req, res) => {
+  const { id } = req.params;
+  db.run('DELETE FROM stock_transactions WHERE item_id = ?', [id], () => {
+    db.run('DELETE FROM items WHERE id = ?', [id], function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      if (this.changes === 0) return res.status(404).json({ error: 'Ürün bulunamadı' });
+      res.json({ message: 'Ürün silindi' });
+    });
+  });
+});
+
+// 9. Tek Ürünün Son 5 Hareketi
 app.get('/api/items/:id/transactions', (req, res) => {
   const { id } = req.params;
   const sql = 'SELECT * FROM stock_transactions WHERE item_id = ? ORDER BY id DESC LIMIT 5';
@@ -190,7 +208,7 @@ app.get('/api/items/:id/transactions', (req, res) => {
   });
 });
 
-// 9. Genel Audit Log
+// 10. Genel Audit Log
 app.get('/api/transactions', (req, res) => {
   const sql = `
     SELECT st.id, st.type, st.quantity, st.note, st.created_at, i.title, i.qr_code
